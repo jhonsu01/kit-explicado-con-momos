@@ -1,0 +1,12 @@
+{
+  "name": "kit-explicado-con-momos",
+  "version": "1.0.0",
+  "description": "Kit para producir videos explicativos con muñequitos (momos): guion, voz guía, animación, mezcla, miniaturas y teleprompter.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2"
+  }
+}

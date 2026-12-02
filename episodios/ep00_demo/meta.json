@@ -1,0 +1,12 @@
+{
+  "title": "Demo: así se hace un video con momos",
+  "slug": "demo",
+  "descripcion": "Video de prueba del kit explicado con momos.",
+  "aviso": "",
+  "capitulos": ["Hola", "Cómo funciona", "Tu turno"],
+  "fuentes_url": "",
+  "pregunta": "¿Qué tema explicarías tú con momos? Cuéntamelo en los comentarios.",
+  "hashtags": "#ExplicadoConMomos",
+  "tags": ["explicado con momos", "animación", "tutorial"],
+  "golpes": ["voz guía"]
+}

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleprompter · __TITLE__</title>
+<style>
+  :root { --bg:#14161b; --panel:#1e2129; --ink:#f4f1e8; --muted:#8b909c; --accent:#ffd23f; --red:#e5483d; --green:#59b36a; --line:#2c303a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: "Segoe UI", system-ui, sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 16px; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:16px; margin:0 12px 0 0; font-weight:700; }
+  select, button, input[type=range] { font:inherit; }
+  select, button { background:#2a2e38; color:var(--ink); border:1px solid #3a3f4c; border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button.primary { background:var(--green); border-color:var(--green); color:#0d1a10; font-weight:700; }
+  button.rec { background:var(--red); border-color:var(--red); color:#fff; font-weight:700; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  label.chk { display:flex; gap:6px; align-items:center; font-size:14px; color:var(--muted); }
+  .clock { font-variant-numeric:tabular-nums; font-size:22px; font-weight:700; margin-left:auto; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 340px; gap:16px; padding:16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .stage { background:#0c0d10; border-radius:14px; padding:28px 32px; min-height:62vh; display:flex; flex-direction:column; justify-content:center; gap:22px; position:relative; overflow:hidden; }
+  .prev { color:var(--muted); font-size:22px; line-height:1.35; min-height:30px; }
+  .cur { font-size:clamp(28px, 4.2vw, 52px); line-height:1.3; font-weight:700; }
+  .cur .done { color:var(--accent); }
+  .cur .todo { color:#e9e6dd; }
+  .next { color:#b9bcc6; font-size:26px; line-height:1.35; }
+  .bar { height:8px; background:#2a2e38; border-radius:4px; overflow:hidden; }
+  .bar > div { height:100%; width:0; background:var(--accent); }
+  .wait { position:absolute; top:16px; right:22px; font-size:18px; color:var(--muted); }
+  .count { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:180px; font-weight:800; background:rgba(12,13,16,.86); color:var(--accent); }
+  .side { display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .card h2 { font-size:14px; margin:0 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+  video { width:100%; border-radius:8px; background:#000; aspect-ratio:16/9; }
+  .scenes { display:flex; flex-direction:column; gap:4px; max-height:30vh; overflow:auto; }
+  .scenes button { text-align:left; padding:6px 10px; }
+  .scenes button.on { border-color:var(--accent); color:var(--accent); }
+  .meter { height:10px; background:#2a2e38; border-radius:5px; overflow:hidden; }
+  .meter > div { height:100%; width:0; background:var(--green); transition:width .05s; }
+  .note { font-size:13px; color:var(--muted); line-height:1.45; }
+  .takes a { color:var(--accent); display:block; margin:4px 0; word-break:break-all; }
+  kbd { background:#2a2e38; border-radius:4px; padding:1px 6px; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <select id="lang"></select>
+  <button id="play" class="primary">▶ Ensayar</button>
+  <button id="rec" class="rec">● Grabar</button>
+  <button id="stop" disabled>■ Detener</button>
+  <label class="chk"><input type="checkbox" id="useVideo" checked> Video mudo</label>
+  <label class="chk"><input type="checkbox" id="useGuide"> Voz guía (audífonos)</label>
+  <label class="chk">Cuenta atrás <select id="countSel"><option>3</option><option>5</option><option value="0">0</option></select></label>
+  <span class="clock" id="clock">0:00.0 / 0:00</span>
+</header>
+<main>
+  <section class="stage" id="stage">
+    <div class="wait" id="wait"></div>
+    <div class="prev" id="prev"></div>
+    <div class="cur" id="cur"></div>
+    <div class="bar"><div id="barIn"></div></div>
+    <div class="next" id="next"></div>
+    <div class="count" id="count"></div>
+  </section>
+  <aside class="side">
+    <div class="card"><h2>Video mudo</h2><video id="video" muted playsinline preload="auto"></video>
+      <div class="note" id="vidNote"></div></div>
+    <div class="card"><h2>Empezar desde</h2><div class="scenes" id="scenes"></div></div>
+    <div class="card"><h2>Micrófono</h2><div class="meter"><div id="meter"></div></div>
+      <div class="note">El archivo WAV que se descarga ya empieza en el segundo 0:00 del video, aunque grabes desde una escena intermedia: solo tienes que soltarlo al inicio de la línea de tiempo.</div>
+      <div class="takes" id="takes"></div></div>
+    <div class="card note">Atajos: <kbd>Espacio</kbd> ensayar o detener · <kbd>R</kbd> grabar · <kbd>←</kbd>/<kbd>→</kbd> escena anterior o siguiente. Usa audífonos si activas la voz guía, para que no se meta en tu grabación.</div>
+  </aside>
+</main>
+<script>
+const DATA = __DATA__;
+const $ = (id) => document.getElementById(id);
+const fmt = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(1).padStart(4, "0")}`; };
+let lang = Object.keys(DATA.langs)[0], startAt = 0, running = false, recording = false;
+let ac = null, t0Audio = 0, raf = 0, guide = null, chunks = [], micNode = null, micStream = null, recOffset = 0;
+
+for (const k of Object.keys(DATA.langs)) $("lang").add(new Option(DATA.langs[k].label, k));
+$("lang").onchange = () => { lang = $("lang").value; startAt = 0; load(); };
+
+function tl() { return DATA.langs[lang].timeline; }
+function flat() { const out = []; for (const s of tl().scenes) for (const x of s.sentences) out.push({ ...x, scene: s.n }); return out; }
+
+function load() {
+  const L = DATA.langs[lang];
+  $("video").src = L.video; $("video").load();
+  $("vidNote").textContent = `Archivo: ${L.video}`;
+  guide = null;
+  const box = $("scenes"); box.innerHTML = "";
+  tl().scenes.forEach((s) => {
+    const b = document.createElement("button");
+    b.textContent = `Escena ${s.n} · ${fmt(s.start)} — ${s.sentences[0].text.slice(0, 38)}…`;
+    b.onclick = () => { if (!running) { startAt = s.start; render(startAt); } };
+    b.dataset.start = s.start; box.appendChild(b);
+  });
+  render(startAt);
+}
+
+function render(t) {
+  const fl = flat();
+  let i = fl.findIndex((x) => t < x.end);
+  if (i < 0) i = fl.length - 1;
+  const cur = fl[i], prev = fl[i - 1], next = fl[i + 1];
+  const waiting = t < cur.start;
+  const p = waiting ? 0 : Math.min(1, (t - cur.start) / (cur.end - cur.start));
+  const chars = Math.round(cur.text.length * p);
+  $("cur").innerHTML = `<span class="done">${esc(cur.text.slice(0, chars))}</span><span class="todo">${esc(cur.text.slice(chars))}</span>`;
+  $("prev").textContent = prev ? prev.text : "";
+  $("next").textContent = next ? next.text : "";
+  $("barIn").style.width = `${p * 100}%`;
+  $("wait").textContent = waiting ? `Empieza en ${(cur.start - t).toFixed(1)} s` : `Escena ${cur.scene}`;
+  $("clock").textContent = `${fmt(t)} / ${fmt(tl().total)}`;
+  for (const b of $("scenes").children) b.classList.toggle("on", Number(b.dataset.start) <= t && (!b.nextSibling || Number(b.nextSibling.dataset.start) > t));
+}
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+async function countdown() {
+  const n = Number($("countSel").value);
+  const el = $("count");
+  for (let k = n; k > 0; k--) { el.style.display = "flex"; el.textContent = k; await new Promise((r) => setTimeout(r, 1000)); }
+  el.style.display = "none";
+}
+
+async function ensureAudio() {
+  if (!ac) ac = new AudioContext({ sampleRate: 48000 });
+  if (ac.state === "suspended") await ac.resume();
+}
+
+// La voz guía va en un reproductor normal: así funciona también abriendo el archivo con doble clic (sin servidor).
+async function loadGuide() {
+  if (!$("useGuide").checked) { guide = null; return; }
+  if (guide && guide.dataset.lang === lang) return;
+  guide = new Audio(DATA.langs[lang].guide);
+  guide.dataset.lang = lang;
+  guide.preload = "auto";
+  await new Promise((r) => { guide.addEventListener("canplay", r, { once: true }); guide.addEventListener("error", r, { once: true }); setTimeout(r, 4000); });
+  if (guide.error) { alert("No pude abrir la voz guía (" + DATA.langs[lang].guide + "). Debe estar en la misma carpeta que esta página."); $("useGuide").checked = false; guide = null; }
+}
+
+async function startMic() {
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+  const src = ac.createMediaStreamSource(micStream);
+  micNode = ac.createScriptProcessor(4096, 1, 1);
+  chunks = [];
+  micNode.onaudioprocess = (e) => {
+    const d = e.inputBuffer.getChannelData(0);
+    if (recording) chunks.push(new Float32Array(d));
+    let peak = 0; for (let i = 0; i < d.length; i += 16) peak = Math.max(peak, Math.abs(d[i]));
+    $("meter").style.width = `${Math.min(100, peak * 140)}%`;
+    $("meter").style.background = peak > 0.95 ? "var(--red)" : "var(--green)";
+  };
+  src.connect(micNode); micNode.connect(ac.destination);
+}
+
+async function start(withRec) {
+  if (running) return;
+  await ensureAudio();
+  if (withRec) { try { await startMic(); } catch (e) { alert("El navegador bloqueó el micrófono (" + e.name + ").\n\n1. Abre este archivo en Chrome o Edge (no en el panel de Claude).\n2. Haz clic en el ícono del candado o de la cámara, a la izquierda de la dirección.\n3. En «Micrófono», elige «Permitir» y recarga la página (F5).\n4. Revisa también en Windows: Configuración > Privacidad > Micrófono > permitir a las aplicaciones de escritorio."); return; } }
+  await loadGuide();
+  const v = $("video"), useV = $("useVideo").checked;
+  if (useV) { v.currentTime = startAt; await new Promise((r) => (v.readyState >= 2 ? r() : v.addEventListener("canplay", r, { once: true }))).catch(() => {}); }
+  await countdown();
+  running = true; recording = withRec; recOffset = startAt;
+  $("play").disabled = $("rec").disabled = true; $("stop").disabled = false; $("lang").disabled = true;
+  t0Audio = ac.currentTime;
+  if (guide) { guide.currentTime = startAt; guide.play().catch(() => {}); }
+  if (useV) { v.currentTime = startAt; v.play().catch(() => {}); }
+  const tick = () => {
+    const t = startAt + (ac.currentTime - t0Audio);
+    if (useV && Math.abs(v.currentTime - t) > 0.25) v.currentTime = t;
+    if (guide && Math.abs(guide.currentTime - t) > 0.25) guide.currentTime = t;
+    render(t);
+    if (t >= tl().total) return stop();
+    raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function stop() {
+  if (!running) return;
+  cancelAnimationFrame(raf);
+  running = false;
+  const t = startAt + (ac.currentTime - t0Audio);
+  $("video").pause();
+  if (guide) guide.pause();
+  if (recording) { recording = false; saveTake(); }
+  if (micNode) { micNode.disconnect(); micNode = null; }
+  if (micStream) { micStream.getTracks().forEach((x) => x.stop()); micStream = null; }
+  $("play").disabled = $("rec").disabled = false; $("stop").disabled = true; $("lang").disabled = false;
+  startAt = Math.min(t, tl().total); render(startAt);
+}
+
+function saveTake() {
+  const sr = ac.sampleRate, pad = Math.round(recOffset * sr);
+  const n = chunks.reduce((a, c) => a + c.length, 0);
+  const pcm = new Int16Array(pad + n);
+  let o = pad;
+  for (const c of chunks) for (let i = 0; i < c.length; i++) pcm[o++] = Math.max(-1, Math.min(1, c[i])) * 32767;
+  const head = new DataView(new ArrayBuffer(44));
+  const w = (p, s) => { for (let i = 0; i < s.length; i++) head.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); head.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt "); head.setUint32(16, 16, true);
+  head.setUint16(20, 1, true); head.setUint16(22, 1, true); head.setUint32(24, sr, true); head.setUint32(28, sr * 2, true);
+  head.setUint16(32, 2, true); head.setUint16(34, 16, true); w(36, "data"); head.setUint32(40, pcm.length * 2, true);
+  const blob = new Blob([head, pcm.buffer], { type: "audio/wav" });
+  const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
+  const name = `voz_${lang}_desde_${fmt(recOffset).replace(":", "m").replace(".", "s")}_${stamp}.wav`;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.textContent = `⬇ ${name}`;
+  $("takes").prepend(a); a.click();
+}
+
+$("play").onclick = () => start(false);
+$("rec").onclick = () => start(true);
+$("stop").onclick = stop;
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); running ? stop() : start(false); }
+  if (e.key === "r" || e.key === "R") { if (!running) start(true); }
+  if (!running && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+    const sc = tl().scenes, i = sc.findIndex((s) => s.start > startAt) - 1;
+    const cur = i < 0 ? sc.length - 1 : i;
+    const j = Math.max(0, Math.min(sc.length - 1, cur + (e.key === "ArrowRight" ? 1 : -1)));
+    startAt = sc[j].start; render(startAt);
+  }
+});
+load();
+</script>
+</body>
+</html>

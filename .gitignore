@@ -1,0 +1,14 @@
+node_modules/
+__pycache__/
+fonts/*.ttf
+tts/venv/
+tts/hf/
+tts/cache/
+tts/home/
+tts/tmp/
+tts/projects/
+episodios/*/build/
+episodios/*/output/
+episodios/*/sentences.json
+*.wav
+*.mp4
