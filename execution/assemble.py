@@ -3,6 +3,7 @@
 Uso: python assemble.py <episodio> <slug>
 Salida: <episodio>/output/
 """
+import html as _html
 import json
 import subprocess
 import sys
@@ -64,7 +65,11 @@ def main():
         langs[lang] = {"label": "Español" if lang == "es" else "English", "video": f"{slug}_{muda}.mp4", "guide": f"voz_guia_{lang}.wav", "timeline": tl}
     tpl = (KIT / "engine" / "teleprompter_template.html").read_text(encoding="utf-8")
     title = json.loads((ROOT / ep / "meta.json").read_text(encoding="utf-8"))["title"]
-    html = tpl.replace("__TITLE__", title).replace("__DATA__", json.dumps({"langs": langs}, ensure_ascii=False))
+    # el título va como texto HTML y los datos dentro de <script>: se escapan para que ningún texto del guion rompa la página
+    data = json.dumps({"langs": langs}, ensure_ascii=False)
+    for ch in ("<", ">", "&", chr(0x2028), chr(0x2029)):
+        data = data.replace(ch, "\\u%04x" % ord(ch))
+    html = tpl.replace("__TITLE__", _html.escape(title, quote=True)).replace("__DATA__", data)
     (out / "teleprompter.html").write_text(html, encoding="utf-8")
     print("teleprompter listo")
 
